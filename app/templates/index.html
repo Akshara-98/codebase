@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Codebase Tour Guide</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --bg-card: #1e293b;
+      --bg-sidebar: #0b1120;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-sidebar: #0f172a;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app-shell { display: flex; min-height: 100vh; }
+    .sidebar {
+      width: 245px;
+      background: var(--bg-sidebar);
+      color: #e2e8f0;
+      padding: 1.25rem 0.9rem;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #1e293b;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: #fff;
+      padding: 0.25rem 0.5rem 1.25rem;
+      border-bottom: 1px solid #1e293b;
+      margin-bottom: 1rem;
+    }
+    .brand i { color: var(--accent); font-size: 1.35rem; }
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      background: transparent;
+      border: none;
+      color: #94a3b8;
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      text-align: left;
+      transition: all 0.15s ease;
+      margin-bottom: 0.2rem;
+    }
+    .nav-btn:hover { background: #1e293b; color: #f8fafc; }
+    .nav-btn.active { background: var(--primary); color: #fff; }
+    .main-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.85rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+    .content { padding: 1.5rem; max-width: 1320px; width: 100%; margin: 0 auto; }
+    .card-ui {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+    }
+    .stat-val { font-size: 1.65rem; font-weight: 700; margin-top: 0.2rem; }
+    .stat-lbl { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .btn-primary-ui {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1.1rem;
+      font-weight: 500;
+    }
+    .btn-primary-ui:hover { background: var(--primary-hover); color: #fff; }
+    .badge-lang {
+      display: inline-block;
+      padding: 0.22rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: rgba(99, 102, 241, 0.18);
+      color: var(--accent);
+      margin-right: 0.35rem;
+      margin-bottom: 0.35rem;
+    }
+    .form-control, .form-select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .form-control:focus, .form-select:focus {
+      background: var(--bg);
+      color: var(--text);
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+    }
+    .auth-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background: radial-gradient(circle at top right, rgba(99,102,241,0.18), transparent 45%), var(--bg);
+    }
+    .auth-card { width: 100%; max-width: 430px; }
+    #cy {
+      width: 100%;
+      height: 540px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0b1120;
+      cursor: grab;
+      touch-action: none;
+    }
+    #cy:active { cursor: grabbing; }
+    .graph-wrapper:fullscreen {
+      background: var(--bg-card);
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+    }
+    .graph-wrapper:fullscreen #cy { flex: 1; height: 100%; }
+    .file-list { max-height: 520px; overflow-y: auto; }
+    .file-item {
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      border-bottom: 1px solid rgba(148,163,184,0.12);
+    }
+    .file-item:hover { background: rgba(99,102,241,0.12); }
+    .file-item.active { background: rgba(99,102,241,0.22); border-left: 3px solid var(--primary); }
+    .repo-tabs .btn {
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      background: transparent;
+      font-size: 0.85rem;
+    }
+    .repo-tabs .btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .muted { color: var(--text-muted); }
+    .hidden { display: none !important; }
+    .toast-area { position: fixed; top: 1rem; right: 1rem; z-index: 9999; width: 320px; }
+    @media (max-width: 768px) {
+      .app-shell { flex-direction: column; }
+      .sidebar { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 0.6rem; }
+      .brand { border-bottom: none; margin-bottom: 0; padding-bottom: 0; margin-right: 0.75rem; }
+      .nav-btn { width: auto; padding: 0.4rem 0.65rem; font-size: 0.8rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="toastArea" class="toast-area"></div>
+
+  <!-- AUTH VIEW -->
+  <div id="authView" class="auth-wrapper">
+    <div class="card-ui auth-card">
+      <div class="text-center mb-4">
+        <i class="bi bi-diagram-3-fill fs-1" style="color: var(--accent);"></i>
+        <h3 class="mt-2 mb-1 fw-bold">Codebase Tour Guide</h3>
+        <p class="muted small mb-0">Multi-language AI-powered GitHub repository onboarding</p>
+      </div>
+
+      <div class="d-flex gap-2 mb-3">
+        <button class="btn btn-sm flex-fill btn-primary-ui" id="tabLoginBtn" onclick="switchAuthTab('login')">Login</button>
+        <button class="btn btn-sm flex-fill btn-outline-secondary" id="tabRegisterBtn" onclick="switchAuthTab('register')">Register</button>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="mb-3">
+          <label class="form-label small">Email</label>
+          <input type="email" id="loginEmail" class="form-control" required placeholder="dev@example.com" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Password</label>
+          <input type="password" id="loginPassword" class="form-control" required placeholder="••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary-ui w-100">Sign In</button>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+        <div class="mb-3">
+          <label class="form-label small">Username</label>
+          <input type="text" id="regUsername" class="form-control" required placeholder="alexdev" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Email</label>
+          <input type="email" id="regEmail" class="form-control" required placeholder="alex@example.com" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Password (min 6 chars)</label>
+          <input type="password" id="regPassword" class="form-control" required minlength="6" placeholder="••••••" />
+        </div>
+        <button type="submit" class="btn btn-primary-ui w-100">Create Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="appShell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <i class="bi bi-diagram-3-fill"></i>
+        <span>Tour Guide</span>
+      </div>
+      <button class="nav-btn active" data-view="dashboard" onclick="showView('dashboard')">
+        <i class="bi bi-speedometer2"></i> Dashboard
+      </button>
+      <button class="nav-btn" data-view="analyze" onclick="showView('analyze')">
+        <i class="bi bi-plus-circle"></i> Analyse Repo
+      </button>
+      <button class="nav-btn" data-view="repos" onclick="showView('repos')">
+        <i class="bi bi-folder2-open"></i> My Repositories
+      </button>
+      <button class="nav-btn hidden" id="navRepoDetail" data-view="repoDetail" onclick="showView('repoDetail')">
+        <i class="bi bi-compass"></i> Active Analysis
+      </button>
+      <button class="nav-btn" data-view="profile" onclick="showView('profile')">
+        <i class="bi bi-person-circle"></i> Profile
+      </button>
+      <div class="mt-auto pt-3 border-top border-secondary border-opacity-25">
+        <button class="nav-btn" onclick="handleLogout()">
+          <i class="bi bi-box-arrow-right"></i> Logout
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="fw-semibold" id="pageTitle">Dashboard</div>
+        <div class="d-flex align-items-center gap-3">
+          <button class="btn btn-sm btn-outline-secondary" onclick="toggleTheme()" title="Toggle theme">
+            <i class="bi bi-circle-half"></i>
+          </button>
+          <span class="small muted" id="userBadge"></span>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- DASHBOARD -->
+        <section id="view-dashboard">
+          <div class="row g-3 mb-4">
+            <div class="col-md-4">
+              <div class="stat-card">
+                <div class="stat-lbl">Analysed Repositories</div>
+                <div class="stat-val" id="statTotalRepos">0</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="stat-card">
+                <div class="stat-lbl">Supported Languages</div>
+                <div class="stat-val">17+</div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="stat-card">
+                <div class="stat-lbl">Completed Analyses</div>
+                <div class="stat-val" id="statCompletedRepos">0</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-ui mb-4">
+            <h5 class="mb-2">Quick Analyse GitHub Repository</h5>
+            <p class="muted small mb-3">Paste any public GitHub URL (Python, Java, JavaScript, TypeScript, Go, Rust, C/C++, or mixed-language).</p>
+            <form class="row g-2" onsubmit="handleAnalyze(event, 'dashRepoUrl', 'dashBranch')">
+              <div class="col-md-7">
+                <input id="dashRepoUrl" type="url" class="form-control" required placeholder="https://github.com/pallets/flask" />
+              </div>
+              <div class="col-md-2">
+                <input id="dashBranch" type="text" class="form-control" placeholder="Branch (opt)" />
+              </div>
+              <div class="col-md-3">
+                <button type="submit" class="btn btn-primary-ui w-100">
+                  <i class="bi bi-lightning-charge"></i> Analyse
+                </button>
+              </div>
+            </form>
+            <div id="analyzeProgress" class="mt-3 hidden">
+              <div class="d-flex justify-content-between small mb-1">
+                <span id="progressText">Cloning and analyzing repository...</span>
+                <span id="progressPct">50%</span>
+              </div>
+              <div class="progress" style="height: 8px;">
+                <div id="progressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" style="width: 50%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-ui">
+            <h6 class="mb-3">Recent Repositories</h6>
+            <div id="recentReposList" class="muted small">No repositories analysed yet.</div>
+          </div>
+        </section>
+
+        <!-- ANALYZE PAGE -->
+        <section id="view-analyze" class="hidden">
+          <div class="card-ui" style="max-width: 720px;">
+            <h4 class="mb-2">Analyse a GitHub Repository</h4>
+            <p class="muted small mb-4">The backend shallow-clones the repository into a temporary folder, detects languages, parses code structures, resolves local imports into a NetworkX graph, computes a reading order, and generates summaries.</p>
+            <form onsubmit="handleAnalyze(event, 'pageRepoUrl', 'pageBranch')">
+              <div class="mb-3">
+                <label class="form-label">GitHub Repository URL</label>
+                <input id="pageRepoUrl" type="url" class="form-control" required placeholder="https://github.com/owner/repository" />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Branch (optional)</label>
+                <input id="pageBranch" type="text" class="form-control" placeholder="main" />
+              </div>
+              <button type="submit" class="btn btn-primary-ui">
+                <i class="bi bi-play-fill"></i> Start Analysis
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <!-- MY REPOSITORIES -->
+        <section id="view-repos" class="hidden">
+          <div class="card-ui">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+              <h5 class="mb-0">My Repositories</h5>
+              <button class="btn btn-sm btn-primary-ui" onclick="showView('analyze')">+ New Analysis</button>
+            </div>
+            <div id="allReposTable"></div>
+          </div>
+        </section>
+
+        <!-- REPOSITORY DETAIL -->
+        <section id="view-repoDetail" class="hidden">
+          <div class="card-ui mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+              <div>
+                <h4 class="mb-1" id="repoDetailName">Repository</h4>
+                <a id="repoDetailLink" href="#" target="_blank" class="small" style="color: var(--accent);"></a>
+                <p class="muted small mt-1 mb-0" id="repoDetailDesc"></p>
+              </div>
+              <div class="d-flex gap-2">
+                <span class="badge bg-success align-self-center" id="repoDetailStatus">completed</span>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteCurrentRepo()">Delete</button>
+              </div>
+            </div>
+            <div class="repo-tabs btn-group mt-3 flex-wrap" role="group">
+              <button class="btn btn-sm active" data-tab="overview" onclick="switchRepoTab('overview')">Overview</button>
+              <button class="btn btn-sm" data-tab="graph" onclick="switchRepoTab('graph')">Dependency Graph</button>
+              <button class="btn btn-sm" data-tab="reading" onclick="switchRepoTab('reading')">Reading Order</button>
+              <button class="btn btn-sm" data-tab="files" onclick="switchRepoTab('files')">File Explorer</button>
+            </div>
+          </div>
+
+          <!-- Tab: Overview -->
+          <div id="tab-overview">
+            <div class="row g-3 mb-3">
+              <div class="col-6 col-md-2"><div class="stat-card"><div class="stat-lbl">Files</div><div class="stat-val" id="ovFiles">0</div></div></div>
+              <div class="col-6 col-md-2"><div class="stat-card"><div class="stat-lbl">Source Files</div><div class="stat-val" id="ovSource">0</div></div></div>
+              <div class="col-6 col-md-2"><div class="stat-card"><div class="stat-lbl">Functions</div><div class="stat-val" id="ovFuncs">0</div></div></div>
+              <div class="col-6 col-md-2"><div class="stat-card"><div class="stat-lbl">Classes</div><div class="stat-val" id="ovClasses">0</div></div></div>
+              <div class="col-6 col-md-2"><div class="stat-card"><div class="stat-lbl">Local Edges</div><div class="stat-val" id="ovDeps">0</div></div></div>
+              <div class="col-6 col-md-2"><div class="stat-card"><div class="stat-lbl">Cycles</div><div class="stat-val" id="ovCycles">0</div></div></div>
+            </div>
+            <div class="row g-3">
+              <div class="col-lg-7">
+                <div class="card-ui h-100">
+                  <h6 class="mb-2 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <span><i class="bi bi-stars" style="color: var(--accent);"></i> Architecture Overview</span>
+                    <span id="ovSourceBadge" class="badge bg-secondary hidden" style="font-size: 0.7rem;">Locally Generated Analysis</span>
+                  </h6>
+                  <p id="ovSummary" class="mb-3" style="line-height: 1.7; white-space: pre-line;"></p>
+                  <div class="small muted mb-1">Detected Tech Stack</div>
+                  <div id="ovStack"></div>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <div class="card-ui h-100">
+                  <h6 class="mb-3">Language Distribution</h6>
+                  <canvas id="langChart" height="220"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Graph -->
+          <div id="tab-graph" class="hidden">
+            <div class="card-ui graph-wrapper" id="graphWrapper">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex gap-2 align-items-center flex-wrap">
+                  <select id="graphLayout" class="form-select form-select-sm" style="width: auto;" onchange="renderGraph()">
+                    <option value="cose">Force-Directed</option>
+                    <option value="breadthfirst">Hierarchical</option>
+                    <option value="circle">Circular</option>
+                  </select>
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Graph zoom controls">
+                    <button class="btn btn-outline-secondary" onclick="zoomGraph(1.25)" title="Zoom In"><i class="bi bi-zoom-in"></i></button>
+                    <button class="btn btn-outline-secondary" disabled id="zoomLevel" style="min-width: 54px;">100%</button>
+                    <button class="btn btn-outline-secondary" onclick="zoomGraph(0.8)" title="Zoom Out"><i class="bi bi-zoom-out"></i></button>
+                  </div>
+                  <button class="btn btn-sm btn-outline-secondary" onclick="fitGraph()" title="Fit to Screen"><i class="bi bi-arrows-angle-contract"></i> Fit</button>
+                  <button class="btn btn-sm btn-outline-secondary" onclick="resetGraph()" title="Reset View"><i class="bi bi-arrow-counterclockwise"></i> Reset</button>
+                  <button class="btn btn-sm btn-outline-secondary" onclick="toggleGraphFullscreen()" title="Fullscreen"><i class="bi bi-fullscreen"></i></button>
+                </div>
+                <div class="small muted">
+                  <span style="color:#22c55e;">●</span> Entry Point &nbsp;
+                  <span style="color:#f59e0b;">●</span> Hub &nbsp;
+                  <span style="color:#ef4444;">●</span> Cycle &nbsp;
+                  <span style="color:#38bdf8;">●</span> Module
+                </div>
+              </div>
+              <div id="cy"></div>
+              <div id="nodeInfo" class="mt-3 small muted">Click any node to inspect dependencies. Drag background to pan, scroll to zoom.</div>
+            </div>
+          </div>
+
+          <!-- Tab: Reading Order -->
+          <div id="tab-reading" class="hidden">
+            <div class="card-ui">
+              <h6 class="mb-1">Recommended Reading Order</h6>
+              <p class="muted small mb-3">Informed ordering based on entry points, architecture conventions, and dependency centrality.</p>
+              <div id="readingOrderList"></div>
+            </div>
+          </div>
+
+          <!-- Tab: File Explorer -->
+          <div id="tab-files" class="hidden">
+            <div class="row g-3">
+              <div class="col-md-5">
+                <div class="card-ui">
+                  <input id="fileSearch" type="text" class="form-control form-control-sm mb-2" placeholder="Search files..." oninput="filterFiles()" />
+                  <div id="fileExplorerList" class="file-list"></div>
+                </div>
+              </div>
+              <div class="col-md-7">
+                <div class="card-ui" id="fileDetailPanel">
+                  <div class="muted small">Select a file from the left to view its summary, extracted functions/classes, and dependencies.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PROFILE -->
+        <section id="view-profile" class="hidden">
+          <div class="card-ui" style="max-width: 520px;">
+            <h5 class="mb-3">Profile &amp; Settings</h5>
+            <div class="mb-2"><span class="muted small">Username:</span> <strong id="profUsername"></strong></div>
+            <div class="mb-2"><span class="muted small">Email:</span> <strong id="profEmail"></strong></div>
+            <div class="mb-3"><span class="muted small">Joined:</span> <strong id="profJoined"></strong></div>
+            <button class="btn btn-sm btn-outline-secondary" onclick="toggleTheme()">Switch Light / Dark Theme</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let currentRepo = null;
+    let currentFiles = [];
+    let langChart = null;
+    let cy = null;
+
+    function showToast(msg, type = 'info') {
+      const colors = { success: 'bg-success', danger: 'bg-danger', info: 'bg-primary', warning: 'bg-warning text-dark' };
+      const el = document.createElement('div');
+      el.className = `p-3 mb-2 rounded text-white shadow small ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      document.getElementById('toastArea').appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    }
+
+    function switchAuthTab(tab) {
+      const isLogin = tab === 'login';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('registerForm').classList.toggle('hidden', isLogin);
+      document.getElementById('tabLoginBtn').className = `btn btn-sm flex-fill ${isLogin ? 'btn-primary-ui' : 'btn-outline-secondary'}`;
+      document.getElementById('tabRegisterBtn').className = `btn btn-sm flex-fill ${!isLogin ? 'btn-primary-ui' : 'btn-outline-secondary'}`;
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+
+    async function checkSession() {
+      try {
+        const data = await apiFetch('/api/me');
+        if (data.authenticated && data.user) {
+          currentUser = data.user;
+          enterApp();
+        } else {
+          document.getElementById('authView').classList.remove('hidden');
+          document.getElementById('appShell').classList.add('hidden');
+        }
+      } catch {
+        document.getElementById('authView').classList.remove('hidden');
+      }
+    }
+
+    function enterApp() {
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('userBadge').textContent = currentUser.username;
+      document.getElementById('profUsername').textContent = currentUser.username;
+      document.getElementById('profEmail').textContent = currentUser.email;
+      document.getElementById('profJoined').textContent = (currentUser.created_at || '').slice(0, 10);
+      loadRepositories();
+      showView('dashboard');
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      try {
+        const data = await apiFetch('/api/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('loginEmail').value,
+            password: document.getElementById('loginPassword').value,
+          }),
+        });
+        currentUser = data.user;
+        showToast('Welcome back!', 'success');
+        enterApp();
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      try {
+        const data = await apiFetch('/api/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('regUsername').value,
+            email: document.getElementById('regEmail').value,
+            password: document.getElementById('regPassword').value,
+          }),
+        });
+        currentUser = data.user;
+        showToast('Account created!', 'success');
+        enterApp();
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    }
+
+    async function handleLogout() {
+      await apiFetch('/api/logout', { method: 'POST' }).catch(() => {});
+      currentUser = null;
+      currentRepo = null;
+      document.getElementById('appShell').classList.add('hidden');
+      document.getElementById('authView').classList.remove('hidden');
+    }
+
+    function showView(viewName) {
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById(`view-${viewName}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-btn[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
+      const titles = {
+        dashboard: 'Dashboard',
+        analyze: 'Analyse Repository',
+        repos: 'My Repositories',
+        repoDetail: currentRepo ? currentRepo.repository_name : 'Repository Analysis',
+        profile: 'Profile & Settings',
+      };
+      document.getElementById('pageTitle').textContent = titles[viewName] || 'Codebase Tour Guide';
+      if (viewName === 'repos') loadRepositories();
+    }
+
+    async function loadRepositories() {
+      try {
+        const data = await apiFetch('/api/repositories');
+        const repos = data.repositories || [];
+        document.getElementById('statTotalRepos').textContent = repos.length;
+        document.getElementById('statCompletedRepos').textContent = repos.filter(r => r.analysis_status === 'completed').length;
+
+        const recentEl = document.getElementById('recentReposList');
+        const tableEl = document.getElementById('allReposTable');
+
+        if (!repos.length) {
+          recentEl.innerHTML = 'No repositories analysed yet. Submit a GitHub URL above to begin.';
+          tableEl.innerHTML = '<div class="muted small">No repositories found.</div>';
+          return;
+        }
+
+        const rows = repos.map(r => `
+          <tr>
+            <td><strong>${escapeHtml(r.repository_name)}</strong><div class="small muted">${escapeHtml(r.repository_url)}</div></td>
+            <td><span class="badge-lang">${escapeHtml(r.primary_language || 'Unknown')}</span></td>
+            <td><span class="badge ${r.analysis_status === 'completed' ? 'bg-success' : r.analysis_status === 'failed' ? 'bg-danger' : 'bg-warning'}">${escapeHtml(r.analysis_status)}</span></td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-primary-ui" onclick="openRepository(${r.id})">Open</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="deleteRepo(${r.id})">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+
+        const tableHtml = `<div class="table-responsive"><table class="table table-sm align-middle mb-0" style="color: var(--text);"><thead><tr><th>Repository</th><th>Language</th><th>Status</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        recentEl.innerHTML = tableHtml;
+        tableEl.innerHTML = tableHtml;
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    }
+
+    async function handleAnalyze(e, urlId, branchId) {
+      e.preventDefault();
+      const repository_url = document.getElementById(urlId).value.trim();
+      const branch = document.getElementById(branchId).value.trim();
+      const prog = document.getElementById('analyzeProgress');
+      prog.classList.remove('hidden');
+      showView('dashboard');
+      showToast('Analysing repository...', 'info');
+      try {
+        const data = await apiFetch('/api/repositories/analyze', {
+          method: 'POST',
+          body: JSON.stringify({ repository_url, branch }),
+        });
+        prog.classList.add('hidden');
+        showToast('Analysis completed!', 'success');
+        await loadRepositories();
+        if (data.repository) openRepository(data.repository.id);
+      } catch (err) {
+        prog.classList.add('hidden');
+        showToast(err.message, 'danger');
+      }
+    }
+
+    async function openRepository(repoId) {
+      try {
+        const data = await apiFetch(`/api/repositories/${repoId}`);
+        currentRepo = data.repository;
+        document.getElementById('navRepoDetail').classList.remove('hidden');
+        document.getElementById('repoDetailName').textContent = currentRepo.repository_name;
+        const link = document.getElementById('repoDetailLink');
+        link.href = currentRepo.repository_url;
+        link.textContent = currentRepo.repository_url;
+        document.getElementById('repoDetailDesc').textContent = currentRepo.description || 'No description provided.';
+        document.getElementById('repoDetailStatus').textContent = currentRepo.analysis_status;
+
+        const stats = currentRepo.stats;
+        if (stats) {
+          document.getElementById('ovFiles').textContent = stats.total_files;
+          document.getElementById('ovSource').textContent = stats.total_source_files;
+          document.getElementById('ovFuncs').textContent = stats.total_functions;
+          document.getElementById('ovClasses').textContent = stats.total_classes;
+          document.getElementById('ovDeps').textContent = stats.total_dependencies;
+          document.getElementById('ovCycles').textContent = stats.circular_dependency_count;
+          const rawSummary = stats.architecture_summary || '';
+          const isLocal = rawSummary.includes('[QUOTA_EXHAUSTED]') || rawSummary.includes('[LOCAL_ANALYSIS]') || rawSummary.toLowerCase().includes('gemini_api_key');
+          const cleanSummary = rawSummary.replace('[QUOTA_EXHAUSTED]', '').replace('[LOCAL_ANALYSIS]', '').trim();
+          document.getElementById('ovSourceBadge').classList.toggle('hidden', !isLocal);
+          document.getElementById('ovSummary').textContent = cleanSummary || `${currentRepo.repository_name} contains ${stats.total_source_files} source files across ${Object.keys(stats.language_statistics || {}).length} detected language(s).`;
+          document.getElementById('ovStack').innerHTML = (stats.tech_stack || []).map(t => `<span class="badge-lang">${escapeHtml(t)}</span>`).join('') || '<span class="muted small">N/A</span>';
+          renderLangChart(stats.language_statistics || {});
+          renderReadingOrder(stats.reading_order || []);
+        }
+
+        const fdata = await apiFetch(`/api/repositories/${repoId}/files`);
+        currentFiles = fdata.files || [];
+        renderFileList(currentFiles);
+
+        showView('repoDetail');
+        switchRepoTab('overview');
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    }
+
+    function switchRepoTab(tab) {
+      ['overview', 'graph', 'reading', 'files'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.repo-tabs .btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      if (tab === 'graph') renderGraph();
+    }
+
+    function renderLangChart(langStats) {
+      const ctx = document.getElementById('langChart').getContext('2d');
+      if (langChart) langChart.destroy();
+      const labels = Object.keys(langStats);
+      const values = labels.map(k => langStats[k].files);
+      if (!labels.length) return;
+      langChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            backgroundColor: ['#6366f1', '#38bdf8', '#22c55e', '#f59e0b', '#ec4899', '#a855f7', '#14b8a6', '#f97316'],
+          }],
+        },
+        options: {
+          plugins: { legend: { position: 'bottom', labels: { color: '#94a3b8' } } },
+        },
+      });
+    }
+
+    function updateZoomBadge() {
+      if (!cy) return;
+      document.getElementById('zoomLevel').textContent = Math.round(cy.zoom() * 100) + '%';
+    }
+
+    function zoomGraph(factor) {
+      if (!cy) return;
+      const newZoom = Math.min(3.5, Math.max(0.15, cy.zoom() * factor));
+      cy.zoom({ level: newZoom, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
+      updateZoomBadge();
+    }
+
+    function fitGraph() {
+      if (!cy) return;
+      cy.fit(undefined, 30);
+      updateZoomBadge();
+    }
+
+    function resetGraph() {
+      if (!cy) return;
+      cy.reset();
+      cy.fit(undefined, 30);
+      updateZoomBadge();
+    }
+
+    function toggleGraphFullscreen() {
+      const el = document.getElementById('graphWrapper');
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) el.requestFullscreen();
+      } else {
+        if (document.exitFullscreen) document.exitFullscreen();
+      }
+      setTimeout(() => { if (cy) { cy.resize(); cy.fit(undefined, 30); updateZoomBadge(); } }, 200);
+    }
+
+    function renderGraph() {
+      const graph = (currentRepo && currentRepo.stats && currentRepo.stats.graph) || { nodes: [], edges: [] };
+      const layoutName = document.getElementById('graphLayout').value;
+      const elements = [
+        ...graph.nodes.map(n => ({ data: n })),
+        ...graph.edges.map(e => ({ data: { source: e.source, target: e.target, label: e.label } })),
+      ];
+      if (cy) cy.destroy();
+      cy = cytoscape({
+        container: document.getElementById('cy'),
+        elements,
+        minZoom: 0.15,
+        maxZoom: 3.5,
+        wheelSensitivity: 0.25,
+        userZoomingEnabled: false,
+        userPanningEnabled: true,
+        boxSelectionEnabled: false,
+        style: [
+          {
+            selector: 'node',
+            style: {
+              'label': 'data(label)',
+              'color': '#f8fafc',
+              'font-size': '10px',
+              'text-valign': 'bottom',
+              'text-margin-y': '4px',
+              'background-color': ele => ele.data('is_entry_point') ? '#22c55e' : ele.data('in_cycle') ? '#ef4444' : ele.data('is_hub') ? '#f59e0b' : '#38bdf8',
+              'width': ele => 18 + Math.min((ele.data('in_degree') || 0) * 3, 18),
+              'height': ele => 18 + Math.min((ele.data('in_degree') || 0) * 3, 18),
+            },
+          },
+          {
+            selector: 'edge',
+            style: {
+              'width': 1.5,
+              'line-color': '#475569',
+              'target-arrow-color': '#64748b',
+              'target-arrow-shape': 'triangle',
+              'curve-style': 'bezier',
+            },
+          },
+        ],
+        layout: { name: layoutName, animate: false, padding: 30 },
+      });
+      cy.on('zoom', updateZoomBadge);
+      updateZoomBadge();
+
+      // Touchpad two-finger swipe to pan & pinch (ctrlKey + wheel) to zoom towards cursor
+      const cyContainer = document.getElementById('cy');
+      cyContainer.onwheel = evt => {
+        if (!cy) return;
+        evt.preventDefault();
+        if (evt.ctrlKey || evt.metaKey) {
+          const rect = cyContainer.getBoundingClientRect();
+          const factor = evt.deltaY < 0 ? 1.1 : 0.9;
+          const nextZoom = Math.min(3.5, Math.max(0.15, cy.zoom() * factor));
+          cy.zoom({
+            level: nextZoom,
+            renderedPosition: { x: evt.clientX - rect.left, y: evt.clientY - rect.top },
+          });
+          updateZoomBadge();
+        } else {
+          cy.panBy({ x: -evt.deltaX, y: -evt.deltaY });
+        }
+      };
+
+      cy.on('tap', 'node', evt => {
+        const d = evt.target.data();
+        document.getElementById('nodeInfo').innerHTML = `<strong>${escapeHtml(d.id)}</strong> (${escapeHtml(d.language)}) &bull; Incoming: ${d.in_degree} &bull; Outgoing: ${d.out_degree} ${d.is_entry_point ? '&bull; <span class="text-success">Entry Point</span>' : ''} ${d.in_cycle ? '&bull; <span class="text-danger">Circular Dependency</span>' : ''}`;
+      });
+    }
+
+    function renderReadingOrder(order) {
+      const el = document.getElementById('readingOrderList');
+      if (!order.length) { el.innerHTML = '<div class="muted small">No reading order available.</div>'; return; }
+      el.innerHTML = order.map(item => `
+        <div class="d-flex gap-3 align-items-start py-2 border-bottom border-secondary border-opacity-25">
+          <div class="badge bg-primary rounded-pill px-2 py-1">#${item.priority}</div>
+          <div>
+            <div class="fw-semibold small">${escapeHtml(item.file_path)} <span class="badge-lang">${escapeHtml(item.language)}</span></div>
+            <div class="muted small">${escapeHtml(item.reason)}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderFileList(files) {
+      const el = document.getElementById('fileExplorerList');
+      if (!files.length) { el.innerHTML = '<div class="muted small p-2">No files found.</div>'; return; }
+      el.innerHTML = files.map(f => `
+        <div class="file-item" onclick="inspectFile(${f.id}, this)">
+          <div class="fw-medium">${escapeHtml(f.file_path)}</div>
+          <div class="muted" style="font-size:0.74rem;">${escapeHtml(f.language)} &bull; ${f.line_count} lines &bull; ${escapeHtml(f.parse_status)}</div>
+        </div>
+      `).join('');
+    }
+
+    function filterFiles() {
+      const q = document.getElementById('fileSearch').value.toLowerCase();
+      renderFileList(currentFiles.filter(f => f.file_path.toLowerCase().includes(q) || f.language.toLowerCase().includes(q)));
+    }
+
+    async function inspectFile(fileId, rowEl) {
+      document.querySelectorAll('.file-item').forEach(el => el.classList.remove('active'));
+      if (rowEl) rowEl.classList.add('active');
+      try {
+        const data = await apiFetch(`/api/files/${fileId}`);
+        const f = data.file;
+        const ents = (f.entities || []).map(e => `<li><code>${escapeHtml(e.entity_type)}</code> <strong>${escapeHtml(e.entity_name)}</strong> <span class="muted">(L${e.start_line})</span></li>`).join('');
+        document.getElementById('fileDetailPanel').innerHTML = `
+          <h6 class="mb-1">${escapeHtml(f.file_path)}</h6>
+          <div class="mb-2"><span class="badge-lang">${escapeHtml(f.language)}</span> <span class="small muted">${f.line_count} lines &bull; ${f.file_size} bytes</span></div>
+          <div class="p-2 rounded mb-3 small" style="background: rgba(99,102,241,0.1);">${escapeHtml(f.summary || 'No summary generated.')}</div>
+          <div class="small fw-semibold mb-1">Extracted Symbols (${(f.entities || []).length})</div>
+          <ul class="small mb-3">${ents || '<li class="muted">No functions or classes extracted.</li>'}</ul>
+          <div class="small fw-semibold mb-1">Outgoing Imports (${(f.outgoing_dependencies || []).length})</div>
+          <div class="small muted">${(f.outgoing_dependencies || []).map(d => escapeHtml(d.dependency_name)).join(', ') || 'None'}</div>
+        `;
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    }
+
+    async function deleteRepo(id) {
+      if (!confirm('Delete this repository analysis?')) return;
+      try {
+        await apiFetch(`/api/repositories/${id}`, { method: 'DELETE' });
+        showToast('Repository deleted.', 'success');
+        if (currentRepo && currentRepo.id === id) {
+          currentRepo = null;
+          document.getElementById('navRepoDetail').classList.add('hidden');
+          showView('dashboard');
+        }
+        loadRepositories();
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    }
+
+    function deleteCurrentRepo() {
+      if (currentRepo) deleteRepo(currentRepo.id);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>
