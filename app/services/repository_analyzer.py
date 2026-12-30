@@ -144,11 +144,10 @@ def run_repository_analysis(
             if len(file_entries) >= max_files:
                 break
 
-        # Step 3: Parse source files concurrently
+        # Step 3: Parse source files concurrently (do not retain full source text in RAM)
         t_parse_start = time.perf_counter()
         update("parsing", f"Parsing {len(file_entries)} files...", 50)
         raw_imports = []
-        file_sources = {}
         file_entities_map = {}
         total_functions = 0
         total_classes = 0
@@ -159,19 +158,19 @@ def run_repository_analysis(
                 with open(entry["full_path"], "r", encoding="utf-8", errors="ignore") as fh:
                     source = fh.read()
             except OSError:
-                return entry, None, None
+                return entry, -1, None
+            line_count = source.count("\n") + (1 if source else 0)
             if is_source_language(entry["language"]) and source.strip():
                 parsed = parse_source_file(source, entry["file_path"], entry["file_extension"], entry["language"])
-                return entry, source, parsed
-            return entry, source, None
+                return entry, line_count, parsed
+            return entry, line_count, None
 
         with ThreadPoolExecutor(max_workers=4) as executor:
-            for entry, source, parsed in executor.map(_read_and_parse, file_entries):
-                if source is None:
+            for entry, line_count, parsed in executor.map(_read_and_parse, file_entries):
+                if line_count < 0:
                     entry["parse_status"] = "error"
                     continue
-                entry["line_count"] = source.count("\n") + (1 if source else 0)
-                file_sources[entry["file_path"]] = source
+                entry["line_count"] = line_count
 
                 if parsed is not None:
                     total_source_files += 1

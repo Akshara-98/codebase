@@ -1,9 +1,12 @@
 import logging
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from typing import List
 
 logger = logging.getLogger(__name__)
+
+GEMINI_REQUEST_TIMEOUT_SECONDS = 15
 
 
 def _is_quota_error(exc: Exception) -> bool:
@@ -16,17 +19,28 @@ def _is_unavailable_error(exc: Exception) -> bool:
     return "503" in msg or "UNAVAILABLE" in msg
 
 
-def _call_gemini_with_retry(client, model: str, prompt: str, max_retries: int = 2):
+def _call_gemini_with_retry(
+    client,
+    model: str,
+    prompt: str,
+    max_retries: int = 1,
+    timeout_seconds: int = GEMINI_REQUEST_TIMEOUT_SECONDS,
+):
     for attempt in range(max_retries + 1):
         try:
-            response = client.models.generate_content(model=model, contents=prompt)
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(client.models.generate_content, model=model, contents=prompt)
+                response = future.result(timeout=timeout_seconds)
             return getattr(response, "text", "").strip(), None
+        except FuturesTimeoutError:
+            logger.warning("Gemini request timed out after %ss (model=%s, attempt=%d)", timeout_seconds, model, attempt + 1)
+            return None, "timeout"
         except Exception as exc:
             if _is_quota_error(exc):
                 logger.warning("Gemini quota exhausted (429): %s", exc)
                 return None, "quota_exhausted"
             if _is_unavailable_error(exc) and attempt < max_retries:
-                delay = (2 ** attempt) + random.uniform(0.2, 0.8)
+                delay = 0.8 + random.uniform(0.1, 0.4)
                 logger.warning("Gemini 503 unavailable (attempt %d/%d), retrying in %.1fs", attempt + 1, max_retries + 1, delay)
                 time.sleep(delay)
                 continue
