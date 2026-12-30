@@ -1,8 +1,8 @@
+import gc
 import json
 import logging
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
 logger = logging.getLogger(__name__)
@@ -144,7 +144,7 @@ def run_repository_analysis(
             if len(file_entries) >= max_files:
                 break
 
-        # Step 3: Parse source files concurrently (do not retain full source text in RAM)
+        # Step 3: Parse source files sequentially to minimize peak RAM on low-memory hosts
         t_parse_start = time.perf_counter()
         update("parsing", f"Parsing {len(file_entries)} files...", 50)
         raw_imports = []
@@ -153,43 +153,40 @@ def run_repository_analysis(
         total_classes = 0
         total_source_files = 0
 
-        def _read_and_parse(entry):
+        for entry in file_entries:
             try:
                 with open(entry["full_path"], "r", encoding="utf-8", errors="ignore") as fh:
                     source = fh.read()
             except OSError:
-                return entry, -1, None
+                entry["parse_status"] = "error"
+                continue
+
             line_count = source.count("\n") + (1 if source else 0)
+            entry["line_count"] = line_count
+            parsed = None
             if is_source_language(entry["language"]) and source.strip():
                 parsed = parse_source_file(source, entry["file_path"], entry["file_extension"], entry["language"])
-                return entry, line_count, parsed
-            return entry, line_count, None
+            del source
 
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            for entry, line_count, parsed in executor.map(_read_and_parse, file_entries):
-                if line_count < 0:
-                    entry["parse_status"] = "error"
-                    continue
-                entry["line_count"] = line_count
+            if parsed is not None:
+                total_source_files += 1
+                entry["parse_status"] = parsed.parse_status
+                entry["is_entry_point"] = parsed.is_entry_point
+                file_entities_map[entry["file_path"]] = parsed.entities
 
-                if parsed is not None:
-                    total_source_files += 1
-                    entry["parse_status"] = parsed.parse_status
-                    entry["is_entry_point"] = parsed.is_entry_point
-                    file_entities_map[entry["file_path"]] = parsed.entities
+                for ent in parsed.entities:
+                    if ent.entity_type in ("function", "method"):
+                        total_functions += 1
+                    elif ent.entity_type in ("class", "interface", "struct", "enum"):
+                        total_classes += 1
 
-                    for ent in parsed.entities:
-                        if ent.entity_type in ("function", "method"):
-                            total_functions += 1
-                        elif ent.entity_type in ("class", "interface", "struct", "enum"):
-                            total_classes += 1
+                for imp in parsed.imports:
+                    raw_imports.append((entry["file_path"], imp.module))
+            else:
+                entry["parse_status"] = "metadata_only"
+                file_entities_map[entry["file_path"]] = []
 
-                    for imp in parsed.imports:
-                        raw_imports.append((entry["file_path"], imp.module))
-                else:
-                    entry["parse_status"] = "metadata_only"
-                    file_entities_map[entry["file_path"]] = []
-
+        gc.collect()
         logger.info("Parsed %d files (%d source) in %.2fs", len(file_entries), total_source_files, time.perf_counter() - t_parse_start)
 
         # Persist RepositoryFile and CodeEntity records
