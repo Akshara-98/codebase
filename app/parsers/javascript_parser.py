@@ -1,9 +1,16 @@
+import os
 import re
 from app.parsers.base_parser import BaseParser, ParsedEntity, ParsedImport, ParseResult
 
 
 def try_tree_sitter_parse(lang_key: str, source_code: str):
-    """Attempt to obtain a Tree-sitter syntax tree using tree-sitter-language-pack."""
+    """
+    Attempt to obtain a Tree-sitter syntax tree using tree-sitter-language-pack.
+    Disabled on low-memory hosts unless ENABLE_TREE_SITTER=true because loading
+    multiple native C grammar libraries per request can exceed 512MB RAM.
+    """
+    if os.environ.get("ENABLE_TREE_SITTER", "false").lower() not in ("true", "1", "yes"):
+        return None
     try:
         from tree_sitter_language_pack import get_parser
         parser = get_parser(lang_key)
