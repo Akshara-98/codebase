@@ -1,0 +1,87 @@
+diff --git a/app/services/ai_summarizer.py b/app/services/ai_summarizer.py
+index 92208e2..5c27b9f 100644
+--- a/app/services/ai_summarizer.py
++++ b/app/services/ai_summarizer.py
+@@ -1,12 +1,11 @@
+ import logging
+ import random
+ import time
+-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+ from typing import List
+ 
+ logger = logging.getLogger(__name__)
+ 
+-GEMINI_REQUEST_TIMEOUT_SECONDS = 15
++GEMINI_REQUEST_TIMEOUT_MS = 20000  # 20 seconds (native google-genai HttpOptions timeout in ms)
+ 
+ 
+ def _is_quota_error(exc: Exception) -> bool:
+@@ -16,7 +15,12 @@ def _is_quota_error(exc: Exception) -> bool:
+ 
+ def _is_unavailable_error(exc: Exception) -> bool:
+     msg = str(exc).upper()
+-    return "503" in msg or "UNAVAILABLE" in msg
++    return any(code in msg for code in ("503", "502", "500", "UNAVAILABLE"))
++
++
++def _is_timeout_error(exc: Exception) -> bool:
++    msg = str(exc).upper()
++    return "TIMEOUT" in msg or "TIMED OUT" in msg or "DEADLINE" in msg
+ 
+ 
+ def _call_gemini_with_retry(
+@@ -24,24 +28,21 @@ def _call_gemini_with_retry(
+     model: str,
+     prompt: str,
+     max_retries: int = 1,
+-    timeout_seconds: int = GEMINI_REQUEST_TIMEOUT_SECONDS,
+ ):
+     for attempt in range(max_retries + 1):
+         try:
+-            with ThreadPoolExecutor(max_workers=1) as executor:
+-                future = executor.submit(client.models.generate_content, model=model, contents=prompt)
+-                response = future.result(timeout=timeout_seconds)
++            response = client.models.generate_content(model=model, contents=prompt)
+             return getattr(response, "text", "").strip(), None
+-        except FuturesTimeoutError:
+-            logger.warning("Gemini request timed out after %ss (model=%s, attempt=%d)", timeout_seconds, model, attempt + 1)
+-            return None, "timeout"
+         except Exception as exc:
+             if _is_quota_error(exc):
+                 logger.warning("Gemini quota exhausted (429): %s", exc)
+                 return None, "quota_exhausted"
++            if _is_timeout_error(exc):
++                logger.warning("Gemini request timed out (model=%s, attempt=%d): %s", model, attempt + 1, exc)
++                return None, "timeout"
+             if _is_unavailable_error(exc) and attempt < max_retries:
+                 delay = 0.8 + random.uniform(0.1, 0.4)
+-                logger.warning("Gemini 503 unavailable (attempt %d/%d), retrying in %.1fs", attempt + 1, max_retries + 1, delay)
++                logger.warning("Gemini transient error (attempt %d/%d), retrying in %.1fs: %s", attempt + 1, max_retries + 1, delay, exc)
+                 time.sleep(delay)
+                 continue
+             logger.warning("Gemini request failed (model=%s): %s", model, exc)
+@@ -62,8 +63,13 @@ def _get_client(api_key: str):
+         return None
+     try:
+         from google import genai
+-        return genai.Client(api_key=api_key)
+-    except Exception:
++        from google.genai import types
++        return genai.Client(
++            api_key=api_key,
++            http_options=types.HttpOptions(timeout=GEMINI_REQUEST_TIMEOUT_MS),
++        )
++    except Exception as exc:
++        logger.warning("Failed to initialize Gemini client: %s", exc)
+         return None
+ 
+ 
+@@ -101,7 +107,7 @@ def generate_architecture_summary(
+         f"Key Files (suggested reading order): {top_files}\n\n"
+         "Provide a concise, beginner-friendly architecture overview in 3-4 sentences."
+     )
+-    text, err = _call_gemini_with_retry(client, model, prompt, max_retries=2)
++    text, err = _call_gemini_with_retry(client, model, prompt, max_retries=1)
+     if text:
+         return text
+     if err == "quota_exhausted":
