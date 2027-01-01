@@ -265,7 +265,7 @@ def run_repository_analysis(
         graph_data = build_dependency_graph(file_entries, dep_records)
         reading_order = generate_reading_order(file_entries, graph_data)
 
-        # Step 6: Single repository-level AI summary + local per-file summaries (no per-file Gemini calls)
+        # Step 6: Generate architecture overview locally (do not block HTTP worker with synchronous Gemini SSL calls)
         update("generating_summaries", "Generating architecture overview...", 85)
         arch_summary = generate_architecture_summary(
             repo.repository_name,
@@ -273,7 +273,7 @@ def run_repository_analysis(
             language_stats,
             tech_stack,
             reading_order,
-            api_key=gemini_key,
+            api_key="",
             model=gemini_model,
         )
 
